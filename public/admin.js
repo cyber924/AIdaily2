@@ -149,7 +149,7 @@ window.addEventListener("hashchange",()=>{
 document.addEventListener("DOMContentLoaded",()=>{openDetailRoute();refreshAdminStatus()});
 const authRefreshObserver=new MutationObserver(()=>{if(typeof authUser!=="undefined"&&authUser)refreshAdminStatus()});
 if($("#accountLabel"))authRefreshObserver.observe($("#accountLabel"),{childList:true,subtree:true,characterData:true});
-\n
+
 const adminTopicChecks=()=>Array.from(document.querySelectorAll("#adminTopicGrid input[type=checkbox]:checked")).map(x=>x.value);
 function updateAdminSelection(){const n=adminTopicChecks().length;const status=$("#adminGenerationStatus");if(status)status.textContent=n+"개 분야 선택됨";const b=$("#adminGenerateSelected");if(b)b.disabled=!n;}
 $("#adminSelectAll")?.addEventListener("click",()=>{document.querySelectorAll("#adminTopicGrid input").forEach(x=>x.checked=true);updateAdminSelection()});
