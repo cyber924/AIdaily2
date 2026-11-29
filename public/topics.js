@@ -75,7 +75,8 @@
   function renderTopic(topicKey) {
     const topic = topics[topicKey];
     if (!topic) return false;
-    const selectedSub = params.get("sub") || "";\n    const subPage = topic.sub[Number(selectedSub)] || null;
+    const selectedSub = params.get("sub") || "";
+    const subPage = topic.sub[Number(selectedSub)] || null;
     root.hidden = false;
     if (main) main.hidden = true;
     const nav = document.querySelector(".top nav");
