@@ -76,7 +76,9 @@ async function loadAdminContent(){
  const type=$("#adminContentType").value;
  try{
   const rows=await api("/api/admin/content?type="+encodeURIComponent(type));
-  const search=($("#adminSearch")?.value||"").trim().toLowerCase();\n  const filtered=rows.filter(x=>!search||[x.title,x.summary,x.category,x.content_type,x.kind].some(v=>String(v||"").toLowerCase().includes(search)));\n  $("#adminContentList").innerHTML=filtered.length?filtered.map(x=>{
+  const search=($("#adminSearch")?.value||"").trim().toLowerCase();
+  const filtered=rows.filter(x=>!search||[x.title,x.summary,x.category,x.content_type,x.kind].some(v=>String(v||"").toLowerCase().includes(search)));
+  $("#adminContentList").innerHTML=filtered.length?filtered.map(x=>{
    const kind=x.kind==="article"||type==="articles"?"article":"daily";
    const sub=kind==="article"?(x.category||"뉴스 브리핑"):(dailyLabels[x.content_type]||x.content_type||dailyLabels[x.kind]||"데일리 콘텐츠");
    return '<article class="admin-row"><div><h4>'+escapeHtml(x.title)+'</h4><p>'+escapeHtml(sub)+' · '+escapeHtml(x.date||x.content_date||new Date(x.created_at).toLocaleDateString("ko-KR"))+'</p></div><div class="admin-row-actions"><button data-admin-edit="'+kind+'" data-id="'+escapeHtml(x.id)+'">수정</button><button class="danger" data-admin-delete="'+kind+'" data-id="'+escapeHtml(x.id)+'">삭제</button></div></article>';
