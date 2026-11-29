@@ -49,6 +49,7 @@ function ensureAdminEditor(){
 let adminReady=false;
 async function refreshAdminStatus(){
  if(location.pathname==="/admin"||location.pathname==="/admin.html"){adminReady=true;loadAdminDashboard();return;}
+ if(!$("#adminPanel"))return;
  try{
   const st=await api("/api/admin/status");const nav=$("#adminNav"),panel=$("#adminPanel"),bootstrap=$("#adminBootstrap");
   if(!st.authenticated){nav.hidden=true;panel.hidden=true;return}
