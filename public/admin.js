@@ -46,6 +46,7 @@ function ensureAdminEditor(){
 }
 let adminReady=false;
 async function refreshAdminStatus(){
+ if(location.pathname==="/admin"||location.pathname==="/admin.html"){adminReady=true;loadAdminDashboard();return;}
  try{
   const st=await api("/api/admin/status");const nav=$("#adminNav"),panel=$("#adminPanel"),bootstrap=$("#adminBootstrap");
   if(!st.authenticated){nav.hidden=true;panel.hidden=true;return}
@@ -73,7 +74,7 @@ async function loadAdminContent(){
  const type=$("#adminContentType").value;
  try{
   const rows=await api("/api/admin/content?type="+encodeURIComponent(type));
-  $("#adminContentList").innerHTML=rows.length?rows.map(x=>{
+  const search=($("#adminSearch")?.value||"").trim().toLowerCase();\n  const filtered=rows.filter(x=>!search||[x.title,x.summary,x.category,x.content_type,x.kind].some(v=>String(v||"").toLowerCase().includes(search)));\n  $("#adminContentList").innerHTML=filtered.length?filtered.map(x=>{
    const kind=x.kind==="article"||type==="articles"?"article":"daily";
    const sub=kind==="article"?(x.category||"뉴스 브리핑"):(dailyLabels[x.content_type]||x.content_type||dailyLabels[x.kind]||"데일리 콘텐츠");
    return '<article class="admin-row"><div><h4>'+escapeHtml(x.title)+'</h4><p>'+escapeHtml(sub)+' · '+escapeHtml(x.date||x.content_date||new Date(x.created_at).toLocaleDateString("ko-KR"))+'</p></div><div class="admin-row-actions"><button data-admin-edit="'+kind+'" data-id="'+escapeHtml(x.id)+'">수정</button><button class="danger" data-admin-delete="'+kind+'" data-id="'+escapeHtml(x.id)+'">삭제</button></div></article>';
@@ -144,3 +145,28 @@ window.addEventListener("hashchange",()=>{
 document.addEventListener("DOMContentLoaded",()=>{openDetailRoute();refreshAdminStatus()});
 const authRefreshObserver=new MutationObserver(()=>{if(typeof authUser!=="undefined"&&authUser)refreshAdminStatus()});
 if($("#accountLabel"))authRefreshObserver.observe($("#accountLabel"),{childList:true,subtree:true,characterData:true});
+\n
+const adminTopicChecks=()=>Array.from(document.querySelectorAll("#adminTopicGrid input[type=checkbox]:checked")).map(x=>x.value);
+function updateAdminSelection(){const n=adminTopicChecks().length;const status=$("#adminGenerationStatus");if(status)status.textContent=n+"개 분야 선택됨";const b=$("#adminGenerateSelected");if(b)b.disabled=!n;}
+$("#adminSelectAll")?.addEventListener("click",()=>{document.querySelectorAll("#adminTopicGrid input").forEach(x=>x.checked=true);updateAdminSelection()});
+$("#adminClearAll")?.addEventListener("click",()=>{document.querySelectorAll("#adminTopicGrid input").forEach(x=>x.checked=false);updateAdminSelection()});
+$("#adminTopicGrid")?.addEventListener("change",updateAdminSelection);
+$("#adminGenerateSelected")?.addEventListener("click",()=>runAdminGeneration(adminTopicChecks()));
+$("#adminGenerateAll")?.addEventListener("click",()=>runAdminGeneration(["fortune","diet","exercise","music","history","quiz","shopping","recommendation","weather"]));
+async function runAdminGeneration(types){
+ if(!types.length){toast("생성할 분야를 선택하세요.");return}
+ const buttons=[$("#adminGenerateSelected"),$("#adminGenerateAll")].filter(Boolean);buttons.forEach(b=>b.disabled=true);
+ const status=$("#adminGenerationStatus"),out=$("#adminGenerationResults");
+ if(status)status.textContent="생성 중… "+types.length+"개 분야";
+ if(out)out.innerHTML='<div class="admin-generation-progress">콘텐츠를 생성하고 있습니다. 잠시 기다려 주세요.</div>';
+ try{
+  const result=await api("/api/admin/daily/generate",{method:"POST",body:JSON.stringify({types,preferences:$("#adminPreferences")?.value||""})});
+  const rows=result.results||[];
+  if(out)out.innerHTML=rows.map(r=>'<div class="admin-generation-result '+(r.ok?"success":"failed")+'"><b>'+escapeHtml(dailyLabels[r.type]||r.type)+'</b><span>'+escapeHtml(r.ok?(r.reused?"오늘 콘텐츠 재사용":"생성 완료"):r.error)+'</span></div>').join("");
+  if(status)status.textContent=rows.filter(r=>r.ok).length+"개 성공 · "+rows.filter(r=>!r.ok).length+"개 실패";
+  await loadAdminDashboard();
+ }catch(e){if(out)out.textContent=e.message;if(status)status.textContent="생성 실패"}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
+$("#adminSearch")?.addEventListener("input",()=>loadAdminContent());
+document.addEventListener("DOMContentLoaded",updateAdminSelection);
