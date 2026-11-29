@@ -30,9 +30,11 @@ async function openDetailRoute(){
   const item=await api(kind==="content"?"/api/daily/"+encodeURIComponent(id):"/api/articles/"+encodeURIComponent(id));
   const isDaily=kind==="content",content=isDaily?(item.content||{}):null;
   const title=isDaily?item.title:item.title,summary=isDaily?item.summary:item.summary;
+  const topicIcons={fortune:"✦",diet:"◒",exercise:"↗",music:"♫",history:"⌛",quiz:"?",shopping:"◇",recommendation:"⌖",weather:"☼"};
+  const topicIcon=isDaily?(topicIcons[item.content_type]||"✦"):"A";
   const image=!isDaily&&item.image_url?'<img class="detail-cover" src="'+escapeHtml(item.image_url)+'" alt="'+escapeHtml(item.image_alt||item.title)+'">':"";
   const body=isDaily?renderDetailSections(content):'<section class="detail-section">'+(item.content||"").split(/\n{2,}/).map(p=>'<p>'+escapeHtml(p).replace(/\n/g,"<br>")+'</p>').join("")+'</section>';
-  root.innerHTML='<div class="detail-topline"><button class="detail-back" id="detailBack">← 목록으로 돌아가기</button><span>'+escapeHtml(isDaily?(dailyLabels[item.content_type]||item.content_type):item.category)+'</span></div><article class="detail-shell">'+image+'<div class="detail-content"><div class="detail-kicker">'+escapeHtml(isDaily?"YOUR DAILY EDITION":"AIDAILY EDITORIAL")+' · '+escapeHtml(isDaily?item.content_date:new Date(item.published_at||item.created_at).toLocaleDateString("ko-KR"))+'</div><h1>'+escapeHtml(title)+'</h1><p class="detail-lead">'+escapeHtml(summary||"")+'</p>'+body+(isDaily&&item.content_type==="quiz"?'<div class="quiz-question">'+escapeHtml(content.question||"")+'</div><div class="quiz-actions"><button data-quiz-answer="O" data-quiz-id="'+escapeHtml(item.id)+'">O</button><button data-quiz-answer="X" data-quiz-id="'+escapeHtml(item.id)+'">X</button><span class="quiz-feedback" id="quiz-'+escapeHtml(item.id)+'"></span></div>':"")+'<div class="detail-actions"><button id="detailCopy">내용 복사</button><button id="detailPrint">인쇄하기</button></div></div></article>';
+  root.innerHTML='<div class="detail-topline"><button class="detail-back" id="detailBack">← 목록으로 돌아가기</button><span>'+escapeHtml(isDaily?(dailyLabels[item.content_type]||item.content_type):item.category)+'</span></div><article class="detail-shell '+(isDaily?"detail-kind-"+escapeHtml(item.content_type):"detail-kind-news")+'"><div class="detail-topic-visual"><span>'+topicIcon+'</span><small>'+escapeHtml(isDaily?(dailyLabels[item.content_type]||item.content_type):"AIDAILY EDITION")+'</small></div>'+image+'<div class="detail-content"><div class="detail-kicker">'+escapeHtml(isDaily?"YOUR DAILY EDITION":"AIDAILY EDITORIAL")+' · '+escapeHtml(isDaily?item.content_date:new Date(item.published_at||item.created_at).toLocaleDateString("ko-KR"))+'</div><h1>'+escapeHtml(title)+'</h1><p class="detail-lead">'+escapeHtml(summary||"")+'</p>'+body+(isDaily&&item.content_type==="quiz"?'<div class="quiz-question">'+escapeHtml(content.question||"")+'</div><div class="quiz-actions"><button data-quiz-answer="O" data-quiz-id="'+escapeHtml(item.id)+'">O</button><button data-quiz-answer="X" data-quiz-id="'+escapeHtml(item.id)+'">X</button><span class="quiz-feedback" id="quiz-'+escapeHtml(item.id)+'"></span></div>':"")+'<div class="detail-actions"><button id="detailCopy">내용 복사</button><button id="detailPrint">인쇄하기</button></div></div></article>';
   $("#detailBack").onclick=()=>{location.href="/#daily-life"};
   $("#detailCopy").onclick=async()=>{try{await navigator.clipboard.writeText(title+"\n\n"+summary+"\n\n"+(isDaily?JSON.stringify(content,null,2):item.content));toast("콘텐츠를 복사했습니다.")}catch(e){toast("복사 권한을 확인해 주세요.")}};
   $("#detailPrint").onclick=()=>window.print();
@@ -46,6 +48,7 @@ function ensureAdminEditor(){
 }
 let adminReady=false;
 async function refreshAdminStatus(){
+ if(location.pathname==="/admin"||location.pathname==="/admin.html"){adminReady=true;loadAdminDashboard();return;}
  try{
   const st=await api("/api/admin/status");const nav=$("#adminNav"),panel=$("#adminPanel"),bootstrap=$("#adminBootstrap");
   if(!st.authenticated){nav.hidden=true;panel.hidden=true;return}
@@ -73,7 +76,9 @@ async function loadAdminContent(){
  const type=$("#adminContentType").value;
  try{
   const rows=await api("/api/admin/content?type="+encodeURIComponent(type));
-  $("#adminContentList").innerHTML=rows.length?rows.map(x=>{
+  const search=($("#adminSearch")?.value||"").trim().toLowerCase();
+  const filtered=rows.filter(x=>!search||[x.title,x.summary,x.category,x.content_type,x.kind].some(v=>String(v||"").toLowerCase().includes(search)));
+  $("#adminContentList").innerHTML=filtered.length?filtered.map(x=>{
    const kind=x.kind==="article"||type==="articles"?"article":"daily";
    const sub=kind==="article"?(x.category||"뉴스 브리핑"):(dailyLabels[x.content_type]||x.content_type||dailyLabels[x.kind]||"데일리 콘텐츠");
    return '<article class="admin-row"><div><h4>'+escapeHtml(x.title)+'</h4><p>'+escapeHtml(sub)+' · '+escapeHtml(x.date||x.content_date||new Date(x.created_at).toLocaleDateString("ko-KR"))+'</p></div><div class="admin-row-actions"><button data-admin-edit="'+kind+'" data-id="'+escapeHtml(x.id)+'">수정</button><button class="danger" data-admin-delete="'+kind+'" data-id="'+escapeHtml(x.id)+'">삭제</button></div></article>';
@@ -144,3 +149,28 @@ window.addEventListener("hashchange",()=>{
 document.addEventListener("DOMContentLoaded",()=>{openDetailRoute();refreshAdminStatus()});
 const authRefreshObserver=new MutationObserver(()=>{if(typeof authUser!=="undefined"&&authUser)refreshAdminStatus()});
 if($("#accountLabel"))authRefreshObserver.observe($("#accountLabel"),{childList:true,subtree:true,characterData:true});
+
+const adminTopicChecks=()=>Array.from(document.querySelectorAll("#adminTopicGrid input[type=checkbox]:checked")).map(x=>x.value);
+function updateAdminSelection(){const n=adminTopicChecks().length;const status=$("#adminGenerationStatus");if(status)status.textContent=n+"개 분야 선택됨";const b=$("#adminGenerateSelected");if(b)b.disabled=!n;}
+$("#adminSelectAll")?.addEventListener("click",()=>{document.querySelectorAll("#adminTopicGrid input").forEach(x=>x.checked=true);updateAdminSelection()});
+$("#adminClearAll")?.addEventListener("click",()=>{document.querySelectorAll("#adminTopicGrid input").forEach(x=>x.checked=false);updateAdminSelection()});
+$("#adminTopicGrid")?.addEventListener("change",updateAdminSelection);
+$("#adminGenerateSelected")?.addEventListener("click",()=>runAdminGeneration(adminTopicChecks()));
+$("#adminGenerateAll")?.addEventListener("click",()=>runAdminGeneration(["fortune","diet","exercise","music","history","quiz","shopping","recommendation","weather"]));
+async function runAdminGeneration(types){
+ if(!types.length){toast("생성할 분야를 선택하세요.");return}
+ const buttons=[$("#adminGenerateSelected"),$("#adminGenerateAll")].filter(Boolean);buttons.forEach(b=>b.disabled=true);
+ const status=$("#adminGenerationStatus"),out=$("#adminGenerationResults");
+ if(status)status.textContent="생성 중… "+types.length+"개 분야";
+ if(out)out.innerHTML='<div class="admin-generation-progress">콘텐츠를 생성하고 있습니다. 잠시 기다려 주세요.</div>';
+ try{
+  const result=await api("/api/admin/daily/generate",{method:"POST",body:JSON.stringify({types,preferences:$("#adminPreferences")?.value||""})});
+  const rows=result.results||[];
+  if(out)out.innerHTML=rows.map(r=>'<div class="admin-generation-result '+(r.ok?"success":"failed")+'"><b>'+escapeHtml(dailyLabels[r.type]||r.type)+'</b><span>'+escapeHtml(r.ok?(r.reused?"오늘 콘텐츠 재사용":"생성 완료"):r.error)+'</span></div>').join("");
+  if(status)status.textContent=rows.filter(r=>r.ok).length+"개 성공 · "+rows.filter(r=>!r.ok).length+"개 실패";
+  await loadAdminDashboard();
+ }catch(e){if(out)out.textContent=e.message;if(status)status.textContent="생성 실패"}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
+$("#adminSearch")?.addEventListener("input",()=>loadAdminContent());
+document.addEventListener("DOMContentLoaded",updateAdminSelection);
