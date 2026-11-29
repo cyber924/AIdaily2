@@ -458,6 +458,7 @@ async function handle(request:Request,env:Env){
   return json({ok:true});
  }
  if(path==="/api/publish-due"&&request.method==="POST"){if(!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);return json({results:await publishDue(env,user.id)});}
+ if(path==="/admin"||path==="/admin/"){const adminUrl=new URL("/admin.html",url);return env.ASSETS.fetch(new Request(adminUrl.toString(),request));}
  return env.ASSETS.fetch(request);
 }
 export default {fetch(request:Request,env:Env){return handle(request,env).catch(e=>json({error:(e as Error).message||"요청 처리 실패"},500));}} satisfies ExportedHandler<Env>;
