@@ -30,7 +30,7 @@ async function openDetailRoute(){
   const item=await api(kind==="content"?"/api/daily/"+encodeURIComponent(id):"/api/articles/"+encodeURIComponent(id));
   const isDaily=kind==="content",content=isDaily?(item.content||{}):null;
   const title=isDaily?item.title:item.title,summary=isDaily?item.summary:item.summary;
-  const topicIcons:Record<string,string>={fortune:"✦",diet:"◒",exercise:"↗",music:"♫",history:"⌛",quiz:"?",shopping:"◇",recommendation:"⌖",weather:"☼"};
+  const topicIcons={fortune:"✦",diet:"◒",exercise:"↗",music:"♫",history:"⌛",quiz:"?",shopping:"◇",recommendation:"⌖",weather:"☼"};
   const topicIcon=isDaily?(topicIcons[item.content_type]||"✦"):"A";
   const image=!isDaily&&item.image_url?'<img class="detail-cover" src="'+escapeHtml(item.image_url)+'" alt="'+escapeHtml(item.image_alt||item.title)+'">':"";
   const body=isDaily?renderDetailSections(content):'<section class="detail-section">'+(item.content||"").split(/\n{2,}/).map(p=>'<p>'+escapeHtml(p).replace(/\n/g,"<br>")+'</p>').join("")+'</section>';
