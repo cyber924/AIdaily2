@@ -269,7 +269,15 @@ async function handle(request:Request,env:Env){
   return json({ok:true,isAdmin:true});
  }
  if(path.startsWith("/api/admin/")){
-  const admin=await requireAdmin(request,env);if(!admin)return json({error:"관리자 권한이 필요합니다."},403);
+  // Temporary open admin workspace: access is intentionally not authenticated per owner request.
+  const admin={id:"admin-console"};
+  if(path==="/api/admin/daily/generate"&&request.method==="POST"){
+   const b:any=await request.json(),types:DailyType[]=Array.isArray(b.types)?Array.from(new Set(b.types as DailyType[])).slice(0,9):[];
+   if(!types.length||types.some((t:any)=>!DAILY_TYPES.includes(t)))return json({error:"생성할 콘텐츠 분야를 선택하세요."},400);
+   const results=[];
+   for(const type of types){try{const result=await createDaily(env,{id:"admin-console"},type,safeText(b.preferences,1200));results.push({type,ok:true,reused:result.reused,item:result.item});}catch(e){results.push({type,ok:false,error:safeText((e as Error).message,500)});}}
+   return json({ok:true,results});
+  }
   if(path==="/api/admin/overview"&&request.method==="GET"){
    const [users,articles,daily,published,drafts]=await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<any>(),
@@ -294,7 +302,7 @@ async function handle(request:Request,env:Env){
    const b:any=await request.json(),articleId=id(),stamp=now();
    if(!safeText(b.title,240)||!safeText(b.content,12000))return json({error:"제목과 본문을 입력하세요."},400);
    await env.DB.prepare("INSERT INTO articles(id,title,summary,content,category,source_title,source_url,image_url,image_alt,image_credit,status,created_at,published_at,updated_at,owner_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-    .bind(articleId,safeText(b.title,240),safeText(b.summary,700),safeText(b.content,12000),safeText(b.category,40)||"라이프",safeText(b.source_title,300),safeText(b.source_url,2000),safeText(b.image_url,2000),safeText(b.image_alt,500),safeText(b.image_credit,500),b.status==="draft"?"draft":"published",stamp,b.status==="draft"?null:stamp,stamp,admin.id).run();
+    .bind(articleId,safeText(b.title,240),safeText(b.summary,700),safeText(b.content,12000),safeText(b.category,40)||"라이프",safeText(b.source_title,300),safeText(b.source_url,2000),safeText(b.image_url,2000),safeText(b.image_alt,500),safeText(b.image_credit,500),b.status==="draft"?"draft":"published",stamp,b.status==="draft"?null:stamp,stamp,null).run();
    return json({ok:true,id:articleId});
   }
 
@@ -347,8 +355,7 @@ async function handle(request:Request,env:Env){
   return json({ok:true,results});
  }
  if(path.startsWith("/api/daily/")&&request.method==="GET"){
-  const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);
-  const row=await env.DB.prepare("SELECT * FROM daily_contents WHERE id=? AND owner_key=?").bind(path.split("/").pop(),user.id).first<any>();
+  const row=await env.DB.prepare("SELECT * FROM daily_contents WHERE id=?").bind(path.split("/").pop()).first<any>();
   if(!row)return json({error:"콘텐츠를 찾을 수 없습니다."},404);
   return json({...row,content:JSON.parse(row.content_json)});
  }
