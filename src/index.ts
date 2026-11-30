@@ -230,6 +230,10 @@ async function publishDue(env:Env,ownerUserId:string){
 }
 async function handle(request:Request,env:Env){
  const url=new URL(request.url),path=url.pathname;
+ if(path==="/fortune"||path==="/fortune/"||path==="/daily/fortune"||path==="/daily/fortune/"||path.startsWith("/fortune/")){
+  const pageUrl=new URL("/fortune.html",url);
+  return env.ASSETS.fetch(new Request(pageUrl.toString(),request));
+ }
  if(path==="/admin.html"||path==="/admin/"){
   return Response.redirect(new URL("/admin",url),302);
  }
