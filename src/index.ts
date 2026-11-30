@@ -146,8 +146,9 @@ async function unsplash(env:Env,category:string,title:string){
 }
 async function createBriefing(env:Env,category?:string,topic?:string,ownerUserId?:string,count=category?1:5){
  const key="global-news-generation",stampLock=now();const locked=await env.DB.prepare("INSERT INTO daily_generation_locks(lock_key,created_at) VALUES(?,?) ON CONFLICT(lock_key) DO UPDATE SET created_at=excluded.created_at WHERE created_at<?").bind(key,stampLock,new Date(Date.now()-600000).toISOString()).run();if(!locked.meta.changes)throw new Error("이미 뉴스 생성 중입니다. 중복 AI 호출을 차단했습니다.");try{
- const rows=await (category?env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND n.category=? AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT ?").bind(category,count):env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT ?").bind(count)).all<any>();
- const fresh=rows.results||[];
+ const selectFresh=async()=> (await (category?env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND n.category=? AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT ?").bind(category,count):env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT ?").bind(count)).all<any>()).results||[];
+ let fresh=await selectFresh();
+ if(!fresh.length){await refreshNewsArchive(env,category||"");fresh=await selectFresh();}
  if(!fresh.length)return [];
  const prompt="당신은 한국어 전문 뉴스 브리핑 편집장이다. 아래 Google News 기사 제목과 URL을 바탕으로 사실을 과장하지 않는 전문 브리핑을 작성한다. 원문을 직접 확인하지 못한 세부 사실·수치·인용을 창작하지 말고, 제목에서 확인 가능한 내용과 일반적 맥락을 구분한다. 각 항목은 매력적인 한국어 제목, 2~3문장 요약, 배경·영향·독자가 주목할 점을 포함한 본문으로 구성한다. 본문은 한국어 500~800자. 반드시 JSON 배열만 반환하고 각 객체는 {title,summary,content} 형식을 지킨다. 요청 주제: "+(topic||"오늘의 주요 이슈")+". 기사 데이터: "+JSON.stringify(fresh);
  const raw=await gemini(env,prompt);const clean=raw.replace(/^\s*```(?:json)?/i,"").replace(/```\s*$/,"").trim();
@@ -238,14 +239,14 @@ async function createDaily(env: Env,user: any,type: DailyType,preferences: strin
  }
 }
 
-async function publishDue(env:Env,ownerUserId:string){
- const due=await env.DB.prepare("SELECT * FROM publish_queue WHERE owner_user_id=? AND status='queued' AND scheduled_at<=? ORDER BY scheduled_at LIMIT 5").bind(ownerUserId,now()).all<any>();
+async function publishDue(env:Env,ownerUserId?:string){
+ const due=await (ownerUserId?env.DB.prepare("SELECT * FROM publish_queue WHERE owner_user_id=? AND status='queued' AND scheduled_at<=? ORDER BY scheduled_at LIMIT 1").bind(ownerUserId,now()):env.DB.prepare("SELECT * FROM publish_queue WHERE status='queued' AND scheduled_at<=? ORDER BY scheduled_at LIMIT 1").bind(now())).all<any>();
  const results=[];
  for(const q of due.results||[]){
   const claimed=await env.DB.prepare("UPDATE publish_queue SET status='processing',updated_at=? WHERE id=? AND status='queued'").bind(now(),q.id).run();
   if(!claimed.meta.changes)continue;
   try{
-   const result=await createBriefing(env,q.category,q.topic,q.owner_user_id||undefined);const article=result[0];if(!article)throw new Error("새 원본 뉴스 없음: AI 호출 없이 종료");
+   const result=await createBriefing(env,q.category,q.topic,q.owner_user_id||undefined);const article=result[0];if(!article)throw new Error("새 원본 뉴스 없음: 중복 AI 호출 없이 종료");
    await env.DB.prepare("UPDATE publish_queue SET status='published',article_id=?,error='',updated_at=? WHERE id=?").bind(article.id,now(),q.id).run();results.push({id:q.id,status:"published",article});
   }catch(e){await env.DB.prepare("UPDATE publish_queue SET status='failed',error=?,updated_at=? WHERE id=?").bind(safeText((e as Error).message,1000),now(),q.id).run();results.push({id:q.id,status:"failed",error:(e as Error).message});}
  }
@@ -321,6 +322,10 @@ async function handle(request:Request,env:Env){
    const results=[];
    for(const type of types){try{const result=await createDaily(env,{id:"admin-console"},type,safeText(b.preferences,1200));results.push({type,ok:true,reused:result.reused,item:result.item});}catch(e){results.push({type,ok:false,error:safeText((e as Error).message,500)});}}
    return json({ok:true,results});
+  }
+  if(path==="/api/admin/queue/run"&&request.method==="POST"){
+   const user=await requireAdmin(request,env);if(!user)return json({error:"등록된 관리자 계정으로 로그인하세요."},403);
+   return json({results:await publishDue(env)});
   }
   if(path==="/api/admin/queue"&&request.method==="GET"){
    const rows=await env.DB.prepare("SELECT id,topic,category,scheduled_at,status,error,created_at FROM publish_queue ORDER BY scheduled_at DESC LIMIT 150").all();
@@ -511,13 +516,16 @@ async function handle(request:Request,env:Env){
   if(!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);
   const b:any=await request.json();const command=safeText(b.command,1000);if(!command)return json({error:"명령을 입력하세요."},400);
   if(/예약/.test(command)){
-   const m=command.match(/(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})/);if(!m)return json({error:"예약 시간은 YYYY-MM-DD HH:mm 형식으로 말해주세요."},400);
-   const dt=new Date(m[1].replace(" ","T")+":00+09:00");if(isNaN(dt.getTime()))return json({error:"예약 시간이 올바르지 않습니다."},400);
+   const m=command.match(/(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2})/);
+   let dt:Date;
+   if(m)dt=new Date(m[1].replace(" ","T")+":00+09:00");
+   else{const rel=command.match(/(오늘|내일|모레)\s*(오전|오후)?\s*(\d{1,2})시(?:\s*(\d{1,2})분)?/);if(!rel)return json({error:"예: 내일 오전 9시 시사 뉴스 예약해줘"},400);let h=Number(rel[3]),min=Number(rel[4]||0);if(rel[2]==="오후"&&h<12)h+=12;if(rel[2]==="오전"&&h===12)h=0;if(h>23||min>59)return json({error:"예약 시간이 올바르지 않습니다."},400);const local=new Date(Date.now()+9*3600000);local.setUTCDate(local.getUTCDate()+({오늘:0,내일:1,모레:2}[rel[1]]||0));local.setUTCHours(h,min,0,0);dt=new Date(local.getTime()-9*3600000);}
+   if(isNaN(dt.getTime())||dt.getTime()<=Date.now())return json({error:"미래 예약 시간을 입력하세요."},400);
    const qid=id(),stamp=now();
    await env.DB.prepare("INSERT INTO publish_queue(id,topic,category,scheduled_at,status,created_at,updated_at,owner_user_id) VALUES(?,?,?,?,?,?,?,?)").bind(qid,command,categories.find(c=>command.includes(c))||"시사",dt.toISOString(),"queued",stamp,stamp,(await requireUser(request,env)).id).run();
    return json({ok:true,message:"예약 대기열에 등록했습니다.",id:qid});
   }
-  if(/뉴스|브리핑/.test(command)&&/발행|작성|만들|생성/.test(command)&&! /조회|보여|알려|목록|확인|몇 건/.test(command)){const cat=categories.find(c=>command.includes(c));const result=await createBriefing(env,cat,undefined,(await requireUser(request,env)).id);return json({ok:true,message:result.length+"건의 브리핑을 생성하고 발행했습니다.",articles:result});}
+  if(/뉴스|브리핑/.test(command)&&/발행|작성|만들|생성/.test(command)&&! /조회|보여|알려|목록|확인|몇 건/.test(command)){const cat=categories.find(c=>command.includes(c));const result=await createBriefing(env,cat,undefined,(await requireUser(request,env)).id);return json({ok:true,message:result.length?result.length+"건의 브리핑을 생성하고 발행했습니다.":"새로운 미작성 원본 뉴스가 없습니다. 중복 AI 호출 없이 종료했습니다.",articles:result});}
 
   return json({ok:true,message:"명령을 이해했습니다. '오늘 IT 뉴스 브리핑 발행해줘' 또는 '2026-11-28 09:00 시사 뉴스 예약해줘'처럼 요청해 주세요."});
  }
@@ -539,4 +547,4 @@ async function handle(request:Request,env:Env){
  if(path==="/api/publish-due"&&request.method==="POST"){if(!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);return json({results:await publishDue(env,user.id)});}
  return env.ASSETS.fetch(request);
 }
-export default {fetch(request:Request,env:Env){return handle(request,env).catch(e=>json({error:(e as Error).message||"요청 처리 실패"},500));}} satisfies ExportedHandler<Env>;
+export default {fetch(request:Request,env:Env){return handle(request,env).catch(e=>json({error:(e as Error).message||"요청 처리 실패"},500));},async scheduled(_event:unknown,env:Env,ctx:ExecutionContext){ctx.waitUntil(publishDue(env).catch(e=>console.error("Scheduled publishing failed",e)));}} satisfies ExportedHandler<Env>;
