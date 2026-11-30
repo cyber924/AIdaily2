@@ -405,16 +405,15 @@ async function handle(request:Request,env:Env){
  if(path==="/api/public/daily"&&request.method==="GET"){
   const type=safeText(url.searchParams.get("type"),30);
   if(type&&!DAILY_TYPES.includes(type as DailyType))return json({error:"지원하지 않는 콘텐츠 유형입니다."},400);
-  // Publicly show only content authored through the admin console or by a registered administrator.
-  // Personal member libraries remain private.
+  // All daily content is intentionally public, regardless of whether it was created by admin or a member.
   const rows=type
-   ?await env.DB.prepare("SELECT d.id,d.content_type,d.title,d.summary,d.content_json,d.content_date,d.created_at FROM daily_contents d WHERE (d.owner_key='admin-console' OR d.owner_key IN (SELECT user_id FROM admin_users)) AND d.content_type=? ORDER BY d.content_date DESC,d.created_at DESC LIMIT 30").bind(type).all<any>()
-   :await env.DB.prepare("SELECT d.id,d.content_type,d.title,d.summary,d.content_json,d.content_date,d.created_at FROM daily_contents d WHERE d.owner_key='admin-console' OR d.owner_key IN (SELECT user_id FROM admin_users) ORDER BY d.content_date DESC,d.created_at DESC LIMIT 100").all<any>();
+   ?await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE content_type=? ORDER BY content_date DESC,created_at DESC LIMIT 100").bind(type).all<any>()
+   :await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents ORDER BY content_date DESC,created_at DESC LIMIT 500").all<any>();
   return json((rows.results||[]).map((x:any)=>({...x,content:JSON.parse(x.content_json)})));
  }
  if(path.startsWith("/api/public/daily/")&&request.method==="GET"){
   const contentId=decodeURIComponent(path.slice("/api/public/daily/".length));
-  const row=await env.DB.prepare("SELECT d.id,d.content_type,d.title,d.summary,d.content_json,d.content_date,d.created_at FROM daily_contents d WHERE d.id=? AND (d.owner_key='admin-console' OR d.owner_key IN (SELECT user_id FROM admin_users))").bind(contentId).first<any>();
+  const row=await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE id=?").bind(contentId).first<any>();
   if(!row)return json({error:"콘텐츠를 찾을 수 없습니다."},404);
   return json({...row,content:JSON.parse(row.content_json)});
  }
@@ -465,7 +464,15 @@ async function handle(request:Request,env:Env){
   return json({ok:true});
  }
  if(path.startsWith("/api/articles/")&&request.method==="DELETE"){if(!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);const articleId=path.split("/").pop();await env.DB.prepare("UPDATE articles SET status='archived',updated_at=? WHERE id=?").bind(now(),articleId).run();return json({ok:true});}
- if(path==="/api/news"&&request.method==="GET"){const items=await collectNews();return json(items.slice(0,50));}
+ if(path==="/api/news"&&request.method==="GET"){
+  try{const items=await collectNews();return json(items.slice(0,100),200,{"cache-control":"public, max-age=300"});}
+  catch(error){
+   console.warn("Live news feeds unavailable; serving latest published archive",safeText((error as Error).message,240));
+   const saved=await env.DB.prepare("SELECT title,source_url AS url,COALESCE(published_at,created_at) AS publishedAt,category FROM articles WHERE status='published' ORDER BY COALESCE(published_at,created_at) DESC LIMIT 100").all<any>();
+   if(saved.results?.length)return json(saved.results,200,{"cache-control":"public, max-age=120"});
+   return json({error:"Google 뉴스와 대체 뉴스 제공처에 연결하지 못했고 저장된 발행 뉴스도 없습니다.",detail:safeText((error as Error).message,240)},502);
+  }
+ }
  if(path==="/api/generate"&&request.method==="POST"){const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);const b:any=await request.json();const created=await createBriefing(env,safeText(b.category,40)||undefined,safeText(b.topic,300)||undefined,user.id);return json({ok:true,articles:created});}
  if(path==="/api/agent"&&request.method==="POST"){
   if(!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);
