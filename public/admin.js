@@ -70,7 +70,8 @@ async function loadAdminDashboard(){
  try{
   const d=await api("/api/admin/overview");
   $("#adminStats").innerHTML=[["전체 회원",d.users],["전체 콘텐츠",d.articles+d.daily],["공개 브리핑",d.published],["임시 저장",d.drafts]].map(x=>'<div class="admin-stat"><span>'+x[0]+'</span><b>'+Number(x[1]).toLocaleString("ko-KR")+'</b></div>').join("");
-  await loadAdminContent();\n  await loadAdminQueue();
+  await loadAdminContent();
+  await loadAdminQueue();
  }catch(e){toast(e.message)}
 }
 async function loadAdminContent(){
@@ -188,5 +189,6 @@ $("#adminQueueForm")?.addEventListener("submit",async e=>{
  try{const scheduled_at=new Date($("#adminQueueAt").value).toISOString();await api("/api/admin/queue",{method:"POST",body:JSON.stringify({topic:$("#adminQueueTopic").value,category:$("#adminQueueCategory").value,scheduled_at})});$("#adminQueueTopic").value="";$("#adminQueueAt").value="";toast("예약 발행을 등록했습니다.");await loadAdminQueue()}catch(err){toast(err.message)}finally{button.disabled=false}
 });
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-queue-cancel]");if(!b)return;if(!confirm("이 예약을 취소할까요?"))return;try{await api("/api/admin/queue/"+encodeURIComponent(b.dataset.queueCancel),{method:"DELETE"});toast("예약을 취소했습니다.");await loadAdminQueue()}catch(err){toast(err.message)}});
-\n$("#adminSearch")?.addEventListener("input",()=>loadAdminContent());
+
+$("#adminSearch")?.addEventListener("input",()=>loadAdminContent());
 document.addEventListener("DOMContentLoaded",updateAdminSelection);
