@@ -16,7 +16,7 @@ function renderDailyItem(item){
  const quiz=item.content_type==="quiz"?'<div class="quiz-question">'+escapeHtml(c.question||"")+'</div><div class="quiz-actions"><button data-quiz-answer="O" data-quiz-id="'+escapeHtml(item.id)+'">O</button><button data-quiz-answer="X" data-quiz-id="'+escapeHtml(item.id)+'">X</button><span class="quiz-feedback" id="quiz-'+escapeHtml(item.id)+'"></span></div>':"";
  return '<article class="daily-result editorial-card"><div class="meta">'+escapeHtml(dailyLabels[item.content_type]||item.content_type)+' · '+escapeHtml(item.content_date)+'</div><h3>'+escapeHtml(item.title)+'</h3><p>'+escapeHtml(item.summary||"")+'</p>'+preview+quiz+'<a class="editorial-link" href="/content/'+encodeURIComponent(item.id)+'">전문 읽기 <span>↗</span></a></article>';
 }
-renderArticles=function(list){
+if(typeof renderArticles==="function") renderArticles=function(list){
  $("#articles").innerHTML=list.length?list.map(a=>'<article class="article"><a class="article-image-link" href="/article/'+encodeURIComponent(a.id)+'"><img src="'+escapeHtml(a.image_url||"https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80")+'" alt="'+escapeHtml(a.image_alt||a.title)+'" loading="lazy"></a><div class="article-body"><div class="meta">'+escapeHtml(a.category)+' · '+new Date(a.published_at||a.created_at).toLocaleDateString("ko-KR")+'</div><h3><a href="/article/'+encodeURIComponent(a.id)+'">'+escapeHtml(a.title)+'</a></h3><p>'+escapeHtml(a.summary||a.content.slice(0,180))+'</p><a class="editorial-link" href="/article/'+encodeURIComponent(a.id)+'">상세 기사 읽기 <span>↗</span></a></div></article>').join(""):'<div class="empty">아직 발행된 브리핑이 없습니다.</div>';
 };
 function renderDetailSections(content){
@@ -48,7 +48,7 @@ function ensureAdminEditor(){
 }
 let adminReady=false;
 async function refreshAdminStatus(){
- if(location.pathname==="/admin"||location.pathname==="/admin.html"){adminReady=true;loadAdminDashboard();return;}
+ if($("#adminStats")&&$("#adminContentType")&&!$("#adminNav")){if(!adminReady){adminReady=true;loadAdminDashboard();}return;}
  if(!$("#adminPanel"))return;
  try{
   const st=await api("/api/admin/status");const nav=$("#adminNav"),panel=$("#adminPanel"),bootstrap=$("#adminBootstrap");
@@ -138,10 +138,11 @@ async function openAdminPanel(){
   await loadAdminDashboard();
  }catch(error){toast("관리자 화면을 열지 못했습니다: "+error.message)}
 }
-$("#adminNav")?.addEventListener("click",async event=>{
+$("#adminNav")?.addEventListener("click",event=>{
+ if(!$("#adminPanel"))return;
  event.preventDefault();
  if(location.hash!=="#adminPanel")history.pushState(null,"","#adminPanel");
- await openAdminPanel();
+ openAdminPanel();
 });
 window.addEventListener("hashchange",()=>{
  if(location.hash==="#adminPanel")openAdminPanel();
