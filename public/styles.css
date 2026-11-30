@@ -152,13 +152,3 @@ main{max-width:1240px}
 .detail-actions{display:flex;gap:8px;margin-top:35px}
 .detail-actions button,.detail-back{font:inherit;font-size:11px;padding:10px 15px;border:1px solid #ddd9d0;background:#fff;color:#555}
 @media(max-width:650px){.detail-shell{margin:12px 12px 45px}.detail-topic-visual{height:155px}.detail-content{padding:28px 20px}.detail-content h1{font-size:23px}}
-
-/* Main information architecture: home focuses on news topics and the nine life-service doors. */
-body:not(.admin-route) > main > .hero,
-body:not(.admin-route) > main > #briefing,
-body:not(.admin-route) > main > #daily-life,
-body:not(.admin-route) > main > #agent,
-body:not(.admin-route) > main > #schedule,
-body:not(.admin-route) > main > #archive{display:none!important}
-body:not(.admin-route) .topic-directory{display:block!important;padding-top:38px}
-body:not(.admin-route) #categories{padding-top:34px}
