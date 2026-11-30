@@ -63,10 +63,10 @@ async function collectNews(googleOnly=false,categoryFilter=""){
   ];
   for(const feedUrl of (googleOnly?urls.slice(1).concat(urls.slice(0,1)):urls)){
    try{
-    const res=await fetch(feedUrl,{headers,signal:AbortSignal.timeout(3500),redirect:"follow"});
+    const res=await fetch(feedUrl,{headers,signal:AbortSignal.timeout(8000),redirect:"follow",cache:"no-store"});
     if(!res.ok)continue;
     const parsed=parseRss(await res.text(),category);
-    if(parsed.length)return parsed;
+    if(parsed.length)return parsed.slice(0,20);
    }catch(error){console.warn("Google News RSS fallback",category,safeText((error as Error).message,100));}
   }
   if(googleOnly)return [];
@@ -111,7 +111,7 @@ async function refreshNewsArchive(env:Env,category=""){
  try{
   const sql="SELECT MAX(fetched_at) AS stamp FROM news_sources WHERE url LIKE 'https://news.google.com/%'";
   const recent=await (category?env.DB.prepare(sql+" AND category=?").bind(category):env.DB.prepare(sql)).first<any>();
-  if(category&&recent?.stamp&&Date.now()-Date.parse(recent.stamp)<60000)return {rows:await readNewsArchive(env,category),message:"최근 1분 내 수집한 뉴스를 표시합니다."};
+  if(category&&recent?.stamp&&Date.now()-Date.parse(recent.stamp)<15000)return {rows:await readNewsArchive(env,category),message:"최근 1분 내 수집한 뉴스를 표시합니다."};
   const incoming=await collectNews(true,category);
   for(let i=0;i<incoming.length;i+=40){
    const batch=incoming.slice(i,i+40).map(x=>env.DB.prepare("INSERT INTO news_sources(id,title,url,category,published_at,fetched_at) VALUES(?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET fetched_at=excluded.fetched_at").bind(id(),x.title,x.url,x.category,x.publishedAt,stamp));
@@ -144,9 +144,9 @@ async function unsplash(env:Env,category:string,title:string){
  const photo=fallback[category]||"photo-1451187580459-43490279c0fa";
  return {url:"https://images.unsplash.com/"+photo+"?auto=format&fit=crop&w=1400&q=82",alt:title,credit:"Unsplash (editorial image)"};
 }
-async function createBriefing(env:Env,category?:string,topic?:string,ownerUserId?:string){
+async function createBriefing(env:Env,category?:string,topic?:string,ownerUserId?:string,count=category?1:5){
  const key="global-news-generation",stampLock=now();const locked=await env.DB.prepare("INSERT INTO daily_generation_locks(lock_key,created_at) VALUES(?,?) ON CONFLICT(lock_key) DO UPDATE SET created_at=excluded.created_at WHERE created_at<?").bind(key,stampLock,new Date(Date.now()-600000).toISOString()).run();if(!locked.meta.changes)throw new Error("이미 뉴스 생성 중입니다. 중복 AI 호출을 차단했습니다.");try{
- const rows=await (category?env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND n.category=? AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT 1").bind(category):env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT 5")).all<any>();
+ const rows=await (category?env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND n.category=? AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT ?").bind(category,count):env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT ?").bind(count)).all<any>();
  const fresh=rows.results||[];
  if(!fresh.length)return [];
  const prompt="당신은 한국어 전문 뉴스 브리핑 편집장이다. 아래 Google News 기사 제목과 URL을 바탕으로 사실을 과장하지 않는 전문 브리핑을 작성한다. 원문을 직접 확인하지 못한 세부 사실·수치·인용을 창작하지 말고, 제목에서 확인 가능한 내용과 일반적 맥락을 구분한다. 각 항목은 매력적인 한국어 제목, 2~3문장 요약, 배경·영향·독자가 주목할 점을 포함한 본문으로 구성한다. 본문은 한국어 500~800자. 반드시 JSON 배열만 반환하고 각 객체는 {title,summary,content} 형식을 지킨다. 요청 주제: "+(topic||"오늘의 주요 이슈")+". 기사 데이터: "+JSON.stringify(fresh);
@@ -306,6 +306,15 @@ async function handle(request:Request,env:Env){
  if(path.startsWith("/api/admin/")){
   // Temporary open admin workspace: access is intentionally not authenticated per owner request.
   const admin={id:"admin-console"};
+  if(path==="/api/admin/news/generate"&&request.method==="POST"){
+   const user=await requireAdmin(request,env);
+   if(!user)return json({error:"AI 뉴스 생성은 등록된 관리자 계정으로 로그인해야 합니다."},403);
+   const b:any=await request.json(),category=safeText(b.category,40),count=Number(b.count);
+   if(category&&!categories.includes(category))return json({error:"뉴스 분야를 확인하세요."},400);
+   if(!Number.isInteger(count)||count<1||count>5)return json({error:"생성 개수는 1~5개입니다."},400);
+   const articles=await createBriefing(env,category||undefined,safeText(b.topic,300)||undefined,user.id,count);
+   return json({ok:true,articles,message:articles.length?articles.length+"건 생성 및 발행 완료":"새로운 미작성 원본 뉴스가 없습니다. AI 호출 없이 종료했습니다."});
+  }
   if(path==="/api/admin/daily/generate"&&request.method==="POST"){
    const b:any=await request.json(),types:DailyType[]=Array.isArray(b.types)?Array.from(new Set(b.types as DailyType[])).slice(0,9):[];
    if(!types.length||types.some((t:any)=>!DAILY_TYPES.includes(t)))return json({error:"생성할 콘텐츠 분야를 선택하세요."},400);
@@ -495,7 +504,7 @@ async function handle(request:Request,env:Env){
   const category=safeText(url.searchParams.get("category"),40);
   if(category&&!categories.includes(category))return json({error:"지원하지 않는 뉴스 분야입니다."},400);
   try{if(request.method==="GET")return json(await readNewsArchive(env,category));return json(await refreshNewsArchive(env,category));}
-  catch{return json({error:"Google 뉴스 피드를 가져오지 못했습니다. 새 뉴스 가져오기를 눌러 다시 시도해 주세요."},502);}
+  catch(error){console.warn("Google RSS request failed",safeText((error as Error).message,240));return json({error:"Google 뉴스 수집 실패: "+safeText((error as Error).message,240)},502);}
  }
  if(path==="/api/generate"&&request.method==="POST"){const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);const b:any=await request.json();const created=await createBriefing(env,safeText(b.category,40)||undefined,safeText(b.topic,300)||undefined,user.id);return json({ok:true,articles:created});}
  if(path==="/api/agent"&&request.method==="POST"){
