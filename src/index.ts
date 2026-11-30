@@ -284,6 +284,21 @@ async function handle(request:Request,env:Env){
    for(const type of types){try{const result=await createDaily(env,{id:"admin-console"},type,safeText(b.preferences,1200));results.push({type,ok:true,reused:result.reused,item:result.item});}catch(e){results.push({type,ok:false,error:safeText((e as Error).message,500)});}}
    return json({ok:true,results});
   }
+  if(path==="/api/admin/queue"&&request.method==="GET"){
+   const rows=await env.DB.prepare("SELECT id,topic,category,scheduled_at,status,error,created_at FROM publish_queue ORDER BY scheduled_at DESC LIMIT 150").all();
+   return json(rows.results||[]);
+  }
+  if(path==="/api/admin/queue"&&request.method==="POST"){
+   const b:any=await request.json(),dt=new Date(safeText(b.scheduled_at,80));
+   if(!safeText(b.topic,300)||isNaN(dt.getTime())||dt.getTime()<=Date.now())return json({error:"예약 주제와 미래의 예약 시간을 입력하세요."},400);
+   const qid=id(),stamp=now();
+   await env.DB.prepare("INSERT INTO publish_queue(id,topic,category,scheduled_at,status,created_at,updated_at,owner_user_id) VALUES(?,?,?,?,?,?,?,?)").bind(qid,safeText(b.topic,300),safeText(b.category,40)||"시사",dt.toISOString(),"queued",stamp,stamp,null).run();
+   return json({ok:true,id:qid});
+  }
+  if(path.startsWith("/api/admin/queue/")&&request.method==="DELETE"){
+   await env.DB.prepare("UPDATE publish_queue SET status='cancelled',updated_at=? WHERE id=? AND status='queued'").bind(now(),path.split("/").pop()).run();
+   return json({ok:true});
+  }
   if(path==="/api/admin/overview"&&request.method==="GET"){
    const [users,articles,daily,published,drafts]=await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<any>(),
