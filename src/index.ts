@@ -228,9 +228,11 @@ async function publishDue(env:Env,ownerUserId:string){
 }
 async function handle(request:Request,env:Env){
  const url=new URL(request.url),path=url.pathname;
- if(path==="/admin"||path==="/admin/"){
-  const adminAssetUrl=new URL("/admin.html",url);
-  return env.ASSETS.fetch(new Request(adminAssetUrl.toString(),{method:"GET",headers:request.headers}));
+ if(path==="/admin.html"||path==="/admin/"){
+  return Response.redirect(new URL("/admin",url),302);
+ }
+ if(path==="/admin"){
+  return env.ASSETS.fetch(request);
  }
  if(path==="/api/auth/me"&&request.method==="GET"){const user=await currentUser(request,env);return json({authenticated:!!user,user:user?{id:user.id,email:user.email,displayName:user.display_name}:null});}
  if(path==="/api/auth/register"&&request.method==="POST"){
