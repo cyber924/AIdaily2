@@ -13,10 +13,13 @@
   const $=s=>document.querySelector(s);
   const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const keys=Object.keys(names);
-  const featured=["fortune","diet","exercise","music","history","shopping","recommendation"];
+  const featured=["fortune","diet","exercise","music","history","shopping","recommendation","weather"];
   const themes={fortune:["#34274f","#a58bc6","별자리 · 띠별 · MBTI"],diet:["#304b39","#a8b77e","아침 · 점심 · 저녁"],exercise:["#18384e","#72a9b5","아침 · 낮 · 저녁"],music:["#422d59","#b58ab1","시간대별 플레이리스트"],history:["#59412e","#c4a16d","오늘의 역사 이야기"],shopping:["#783f32","#d5a184","상품 추천 · 선택 기준"],recommendation:["#20594f","#85b8a0","맛집 · 여행 · 숙소"],quiz:["#354b66","#9fb5c7","상식 퀴즈"],weather:["#345a75","#a1c8dc","날씨 정보"]};
   const theme=k=>themes[k]||themes.recommendation;
   const visual=(k,cls="")=>'<div class="ed-art '+cls+'" style="--tone:'+theme(k)[0]+';--light:'+theme(k)[1]+'"><svg viewBox="0 0 640 280" aria-hidden="true" preserveAspectRatio="xMidYMid slice"><g fill="none" stroke="currentColor" stroke-width="1"><circle cx="490" cy="140" r="112"/><circle cx="490" cy="140" r="86"/><circle cx="490" cy="140" r="146" stroke-dasharray="3 9"/><path d="M330 140H640M490 0V280M385 35L595 245M385 245L595 35"/></g><text x="490" y="168" text-anchor="middle" fill="currentColor" font-size="86">'+esc(names[k]?.[3]||"✦")+'</text></svg><div class="ed-art-label"><small>AI DAILY / EDITORIAL</small><strong>'+esc(names[k]?.[1]||"DAILY LIFE")+'</strong><span>'+esc(theme(k)[2])+'</span></div></div>';
+  const photoIds={fortune:"photo-1419242902214-272b3f66ee7a",diet:"photo-1490645935967-10de6ba17061",exercise:"photo-1517836357463-d25dfeac3438",music:"photo-1493225457124-a3eb161ffa5f",history:"photo-1561214115-f2f134cc4912",shopping:"photo-1472851294608-062f824d29cc",recommendation:"photo-1500530855697-b586d89ba3ee",weather:"photo-1501630834273-4b5604d2ee31"};
+  function photo(x,k,cls=""){const p=x.content?.editorialImage||{};const u=safeUrl(p.url|| (photoIds[k]?"https://images.unsplash.com/"+photoIds[k]+"?auto=format&fit=crop&w=1200&q=80":""));if(u==="#"||!u.startsWith("https://images.unsplash.com/"))return visual(k,cls);return '<div class="ed-photo '+cls+'">'+visual(k)+'<img src="'+esc(u)+'" alt="'+esc(p.alt||names[k][0]+" 참고 이미지")+'" loading="lazy" decoding="async" onerror="this.hidden=true"><span class="ed-photo-tag">'+esc(names[k][0])+'</span></div>';}
+  const photoCredit=x=>{const p=x.content?.editorialImage||{};return '<p class="ed-credit"><a href="'+esc(safeUrl(p.creditUrl||"https://unsplash.com/?utm_source=aidaily2&utm_medium=referral"))+'" target="_blank" rel="noopener noreferrer">'+esc(p.credit||"Unsplash · 주제 참고 이미지")+'</a></p>';};
   const nav=k=>'<nav class="ed-nav" aria-label="라이프 카테고리">'+featured.map(t=>'<a '+(k===t?'aria-current="page"':'')+' href="/daily/'+t+'">'+esc(names[t][0])+'</a>').join("")+'</nav>';
   const safeUrl=v=>{try{const u=new URL(v);return /^https?:$/.test(u.protocol)?u.href:"#"}catch{return "#"}};
   const setup=k=>{document.body.classList.add("editorial-route");document.body.style.setProperty("--ed-accent",theme(k)[0]);document.body.style.setProperty("--ed-light",theme(k)[1]);};
@@ -28,7 +31,7 @@
   }
   function card(x,k){
     const href="/content/"+encodeURIComponent(x.id);
-    return '<article class="life-card"><a href="'+href+'">'+visual(k,"ed-card-art")+'<div class="life-card-body"><small>'+esc(names[k][1])+' · '+esc(x.content_date||"")+'</small><h3>'+esc(x.title||"오늘의 "+names[k][0])+'</h3><p>'+esc(x.summary||"오늘을 위한 "+names[k][0]+" 콘텐츠를 확인해 보세요.")+'</p><b>전문 읽기 ↗</b></div></a></article>';
+    return '<article class="life-card"><a href="'+href+'">'+photo(x,k,"ed-card-art")+'<div class="life-card-body"><small>'+esc(names[k][1])+' · '+esc(x.content_date||"")+'</small><h3>'+esc(x.title||"오늘의 "+names[k][0])+'</h3><p>'+esc(x.summary||"오늘을 위한 "+names[k][0]+" 콘텐츠를 확인해 보세요.")+'</p><b>전문 읽기 ↗</b></div></a></article>';
   }
   async function home(){
     const root=$("#lifeMagazine");if(!root)return;
@@ -84,7 +87,7 @@
     const title=x.title||d.title||"오늘의 "+meta[0],summary=x.summary||d.summary||"";
     document.title=title+" | AIdaily";document.querySelector('meta[name="description"]')?.setAttribute("content",summary||meta[2]);
     const body=structuredBody(k,d);
-    return '<div class="ed-breadcrumb"><a href="/">홈</a> / <a href="/daily/'+k+'">'+esc(meta[0])+'</a> / 상세 콘텐츠</div>'+nav(k)+'<article class="magazine-detail ed-detail detail-kind-'+k+'"><header class="ed-detail-head"><div class="detail-top"><a href="/daily/'+k+'">← '+esc(meta[0])+' 목록</a><small>'+esc(x.content_date||"")+'</small></div><div class="detail-eyebrow">'+esc(meta[1])+' / DAILY EDITION</div><h1>'+esc(title)+'</h1><p class="detail-summary">'+esc(summary)+'</p></header>'+visual(k,"ed-detail-art")+'<div class="detail-content"><div class="ed-reading-label"><span>THE DAILY GUIDE</span><span>'+esc(theme(k)[2])+'</span></div><div class="detail-body">'+(body||'<p>등록된 본문이 없습니다.</p>')+'</div><div class="detail-bottom"><a href="/daily/'+k+'">← '+esc(meta[0])+' 더 읽기</a><a href="/">AIdaily 홈 ↗</a></div></div></article><section class="ed-more"><h2>다른 라이프 매거진</h2>'+nav(k)+'</section>';
+    return '<div class="ed-breadcrumb"><a href="/">홈</a> / <a href="/daily/'+k+'">'+esc(meta[0])+'</a> / 상세 콘텐츠</div>'+nav(k)+'<article class="magazine-detail ed-detail detail-kind-'+k+'"><header class="ed-detail-head"><div class="detail-top"><a href="/daily/'+k+'">← '+esc(meta[0])+' 목록</a><small>'+esc(x.content_date||"")+'</small></div><div class="detail-eyebrow">'+esc(meta[1])+' / DAILY EDITION</div><h1>'+esc(title)+'</h1><p class="detail-summary">'+esc(summary)+'</p></header>'+photo(x,k,"ed-detail-art")+photoCredit(x)+'<div class="ed-reading-layout"><div class="detail-content"><div class="ed-reading-label"><span>THE DAILY GUIDE</span><span>'+esc(theme(k)[2])+'</span></div><div class="detail-body">'+(body||'<p>등록된 본문이 없습니다.</p>')+'</div><div class="detail-bottom"><a href="/daily/'+k+'">← '+esc(meta[0])+' 더 읽기</a><a href="/">AIdaily 홈 ↗</a></div></div><aside class="ed-ad" aria-label="광고 영역"><small>ADVERTISEMENT</small><div>광고 영역</div></aside></div></article><section class="ed-more"><h2>다른 라이프 매거진</h2>'+nav(k)+'</section>';
   }
   async function detailPage(id){
     const root=$("#lifeMagazine");if(!root)return;
@@ -93,6 +96,7 @@
     catch(e){root.innerHTML='<div class="empty">'+esc(e.message)+'</div>'}
   }
   const path=location.pathname.replace(/\/$/,"")||"/",detail=path.match(/^\/(?:content|fortune)\/([^/]+)$/),topic=path.match(/^\/daily\/([^/]+)$/);
+  if(path==="/news"||path.startsWith("/article/"))return;
   if(detail)detailPage(decodeURIComponent(detail[1]));
   else if(path==="/fortune")topicPage("fortune");
   else if(topic&&Object.hasOwn(names,topic[1]))topicPage(topic[1]);
