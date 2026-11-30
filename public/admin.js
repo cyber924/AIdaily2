@@ -192,3 +192,18 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-queu
 
 $("#adminSearch")?.addEventListener("input",()=>loadAdminContent());
 document.addEventListener("DOMContentLoaded",updateAdminSelection);
+
+async function runNewsStudio(generate){
+ const status=$("#adminNewsStatus"),results=$("#adminNewsResults"),buttons=[$("#adminNewsCollect"),$("#adminNewsGenerate")];
+ if(buttons.some(b=>b.disabled))return;
+ buttons.forEach(b=>b.disabled=true);status.textContent=generate?"AI 뉴스 작성 중…":"Google RSS 수집 중… (AI 호출 없음)";results.textContent="";
+ try{const category=$("#adminNewsCategory").value;
+ const data=generate?await api("/api/admin/news/generate",{method:"POST",body:JSON.stringify({category,count:Number($("#adminNewsCount").value),topic:$("#adminNewsTopic").value.trim()})}):await api("/api/news?category="+encodeURIComponent(category),{method:"POST",body:"{}"});
+ status.textContent=data.message||"완료";
+ if(generate){results.innerHTML=(data.articles||[]).map(a=>'<div class="admin-generation-result"><a href="/article/'+encodeURIComponent(a.id)+'" target="_blank" rel="noopener">'+escapeHtml(a.title)+'</a><span>발행 완료</span></div>').join("");await loadAdminDashboard();}
+ else{results.textContent="저장된 뉴스 "+(data.rows||[]).length+"건 · AI 호출 없음";}
+ toast(status.textContent);
+ }catch(e){status.textContent=e.message;toast(e.message);}finally{buttons.forEach(b=>b.disabled=false);}
+}
+$("#adminNewsCollect")?.addEventListener("click",()=>runNewsStudio(false));
+$("#adminNewsForm")?.addEventListener("submit",e=>{e.preventDefault();runNewsStudio(true)});
