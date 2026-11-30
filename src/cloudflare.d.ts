@@ -3,4 +3,4 @@ interface D1PreparedStatement{bind(...values:unknown[]):D1PreparedStatement;all<
 interface D1Database{prepare(query:string):D1PreparedStatement;batch<T=unknown>(statements:D1PreparedStatement[]):Promise<D1Result<T>[]>;exec(query:string):Promise<D1Result>;}
 interface Fetcher{fetch(input:Request|string|URL,init?:RequestInit):Promise<Response>;}
 interface ExecutionContext{waitUntil(promise:Promise<unknown>):void;passThroughOnException():void;}
-interface ExportedHandler<Env=unknown>{fetch?(request:Request,env:Env,ctx:ExecutionContext):Response|Promise<Response>;}
+interface ExportedHandler<Env=unknown>{fetch?(request:Request,env:Env,ctx:ExecutionContext):Response|Promise<Response>;scheduled?(event:unknown,env:Env,ctx:ExecutionContext):void|Promise<void>;}
