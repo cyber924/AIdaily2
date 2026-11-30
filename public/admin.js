@@ -207,3 +207,5 @@ async function runNewsStudio(generate){
 }
 $("#adminNewsCollect")?.addEventListener("click",()=>runNewsStudio(false));
 $("#adminNewsForm")?.addEventListener("submit",e=>{e.preventDefault();runNewsStudio(true)});
+
+$("#adminQueueRun")?.addEventListener("click",async()=>{const b=$("#adminQueueRun");if(b.disabled)return;b.disabled=true;try{const d=await api("/api/admin/queue/run",{method:"POST",body:"{}"});toast(d.results?.length?d.results.map(x=>x.status==="published"?"발행 완료":"실패: "+x.error).join(" · "):"실행할 예약이 없습니다.");await loadAdminDashboard()}catch(e){toast(e.message)}finally{b.disabled=false}});
