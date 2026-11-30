@@ -42,7 +42,7 @@ function parseRss(xml:string,category:string){
  }
  return out;
 }
-async function collectNews(){
+async function collectNews(googleOnly=false,categoryFilter=""){
  const feeds:[string,string,string][]=[
   ["시사","NATION","대한민국 주요 뉴스"],
   ["정치","NATION","대한민국 정치 국회 정부"],
@@ -56,12 +56,12 @@ async function collectNews(){
   ["문화","ENTERTAINMENT","대한민국 문화 예술 콘텐츠"]
  ];
  const headers={"accept":"application/rss+xml, application/xml, text/xml, */*","user-agent":"Mozilla/5.0 (compatible; AIdaily2/1.0)"};
- const all=await Promise.all(feeds.map(async([category,topic,query])=>{
+ const all=await Promise.all(feeds.filter(([category])=>!categoryFilter||category===categoryFilter).map(async([category,topic,query])=>{
   const urls=[
    "https://news.google.com/rss/headlines/section/topic/"+topic+"?hl=ko&gl=KR&ceid=KR:ko",
    "https://news.google.com/rss/search?q="+encodeURIComponent(query)+"&hl=ko&gl=KR&ceid=KR:ko"
   ];
-  for(const feedUrl of urls){
+  for(const feedUrl of (googleOnly?urls.slice(1).concat(urls.slice(0,1)):urls)){
    try{
     const res=await fetch(feedUrl,{headers,signal:AbortSignal.timeout(10000),redirect:"follow"});
     if(!res.ok)continue;
@@ -69,6 +69,7 @@ async function collectNews(){
     if(parsed.length)return parsed;
    }catch(error){console.warn("Google News RSS fallback",category,safeText((error as Error).message,100));}
   }
+  if(googleOnly)return [];
   // Google RSS may be unavailable from some edge locations. Use GDELT's public news index as a secondary source.
   try{
    const endpoint=new URL("https://api.gdeltproject.org/api/v2/doc/doc");
@@ -93,7 +94,7 @@ async function collectNews(){
   return [];
  }));
  const seen=new Set<string>();
- const items=all.flat().filter(item=>{if(seen.has(item.url))return false;seen.add(item.url);return true}).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
+ const items=all.flat().filter(item=>{const key=googleOnly?item.category+"|"+item.url:item.url;if(seen.has(key))return false;seen.add(key);return true}).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
  if(!items.length)throw new Error("뉴스 제공처(Google News·GDELT)에 연결하지 못했습니다. 잠시 후 새로고침해 주세요.");
  return items;
 }
@@ -108,16 +109,16 @@ async function gemini(env:Env,prompt:string){
  return text;
 }
 function imageQuery(category:string,title:string){
- const map:Record<string,string>={시사:"world news parliament city",경제:"finance stock market business",IT:"artificial intelligence technology computer",산업:"modern industry factory",금융:"finance banking investment",정치:"government parliament",사회:"city people community",라이프:"lifestyle daily life",과학:"science laboratory research",문화:"art culture museum"};
+ const map:Record<string,string>={fortune:"astrology night stars",diet:"healthy meal food",exercise:"fitness workout",music:"music headphones vinyl",history:"historic architecture museum",shopping:"lifestyle products shopping",recommendation:"travel restaurant hotel",weather:"sky clouds landscape",시사:"world news parliament city",경제:"finance stock market business",IT:"artificial intelligence technology computer",산업:"modern industry factory",금융:"finance banking investment",정치:"government parliament",사회:"city people community",라이프:"lifestyle daily life",과학:"science laboratory research",문화:"art culture museum"};
  return (map[category]||"editorial news photography")+" "+title.slice(0,50);
 }
 async function unsplash(env:Env,category:string,title:string){
  if(env.UNSPLASH_ACCESS_KEY){
   const url=new URL("https://api.unsplash.com/search/photos");url.searchParams.set("query",imageQuery(category,title));url.searchParams.set("orientation","landscape");url.searchParams.set("per_page","8");
   const r=await fetch(url,{headers:{Authorization:"Client-ID "+env.UNSPLASH_ACCESS_KEY},signal:AbortSignal.timeout(12000)});
-  if(r.ok){const d:any=await r.json();const p=d.results?.[0];if(p)return {url:p.urls?.regular||p.urls?.small,alt:p.alt_description||title,credit:"Photo by "+(p.user?.name||"Unsplash")+" on Unsplash"};}
+  if(r.ok){const d:any=await r.json();const p=d.results?.[0];if(p)return {url:p.urls?.regular||p.urls?.small,alt:p.alt_description||title,credit:"Photo by "+(p.user?.name||"Unsplash")+" on Unsplash",creditUrl:p.user?.links?.html? p.user.links.html+"?utm_source=aidaily2&utm_medium=referral":"https://unsplash.com/?utm_source=aidaily2&utm_medium=referral"};}
  }
- const fallback:Record<string,string>={시사:"photo-1529107386315-e1a2ed48a620",경제:"photo-1460925895917-afdab827c52f",IT:"photo-1518770660439-4636190af475",산업:"photo-1581091226825-a6a2a5aee158",금융:"photo-1611974789855-9c2a0a7236a3",정치:"photo-1529107386315-e1a2ed48a620",사회:"photo-1511632765486-a01980e01a18",라이프:"photo-1490645935967-10de6ba17061",과학:"photo-1532094349884-543bc11b234d",문화:"photo-1513364776144-60967b0f800f"};
+ const fallback:Record<string,string>={fortune:"photo-1419242902214-272b3f66ee7a",diet:"photo-1490645935967-10de6ba17061",exercise:"photo-1517836357463-d25dfeac3438",music:"photo-1493225457124-a3eb161ffa5f",history:"photo-1561214115-f2f134cc4912",shopping:"photo-1472851294608-062f824d29cc",recommendation:"photo-1500530855697-b586d89ba3ee",weather:"photo-1501630834273-4b5604d2ee31",시사:"photo-1529107386315-e1a2ed48a620",경제:"photo-1460925895917-afdab827c52f",IT:"photo-1518770660439-4636190af475",산업:"photo-1581091226825-a6a2a5aee158",금융:"photo-1611974789855-9c2a0a7236a3",정치:"photo-1529107386315-e1a2ed48a620",사회:"photo-1511632765486-a01980e01a18",라이프:"photo-1490645935967-10de6ba17061",과학:"photo-1532094349884-543bc11b234d",문화:"photo-1513364776144-60967b0f800f"};
  const photo=fallback[category]||"photo-1451187580459-43490279c0fa";
  return {url:"https://images.unsplash.com/"+photo+"?auto=format&fit=crop&w=1400&q=82",alt:title,credit:"Unsplash (editorial image)"};
 }
@@ -206,6 +207,7 @@ async function createDaily(env: Env,user: any,type: DailyType,preferences: strin
   const prompt="한국어 데일리 매거진 에디터로서 "+date+" 콘텐츠 작성. "+DAILY_PROMPTS[type]+"\n사용자 선호: "+safeText(preferences,1200)+"\n프로필: "+JSON.stringify(profile || {})+"\nJSON 객체만 반환.";
   const content=type==="weather"?await fetchWeatherBriefing(safeText(profile?.location,80)||"Seoul",date):parseDailyJson(await gemini(env,prompt));
   if(type==="quiz" && !["O","X"].includes(content.answer))throw new Error("퀴즈 정답 형식 오류");
+  try{const photo=await unsplash(env,type,safeText(content.title,180));content.editorialImage=photo;}catch{ /* Image failure never blocks publishing. */ }
   const contentId=id(),title=safeText(content.title,180)||DAILY_LABELS[type],summary=safeText(content.summary,600),contentJson=JSON.stringify(content);
   await env.DB.prepare("INSERT INTO daily_contents(id,owner_key,content_type,content_date,title,summary,content_json,created_at) VALUES(?,?,?,?,?,?,?,?)").bind(contentId,user.id,type,date,title,summary,contentJson,stamp).run();
   await env.DB.prepare("INSERT INTO generation_runs(id,action,status,detail,created_at) VALUES(?,?,?,?,?)").bind(id(),"daily-"+type,"success",user.id+":"+date,stamp).run();
@@ -230,7 +232,7 @@ async function publishDue(env:Env,ownerUserId:string){
 }
 async function handle(request:Request,env:Env){
  const url=new URL(request.url),path=url.pathname;
- if(request.method==="GET"&&(path==="/fortune"||path==="/fortune/"||/^\/(?:daily|content|fortune)\/[^/]+\/?$/.test(path))){
+ if(request.method==="GET"&&(path==="/fortune"||path==="/fortune/"||/^\/(?:daily|content|fortune|article)\/[^/]+\/?$/.test(path)||path==="/news"||path==="/news/")){
   const pageUrl=new URL("/index.html",url);
   return env.ASSETS.fetch(new Request(pageUrl.toString(),request));
  }
@@ -469,13 +471,10 @@ async function handle(request:Request,env:Env){
  }
  if(path.startsWith("/api/articles/")&&request.method==="DELETE"){if(!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);const articleId=path.split("/").pop();await env.DB.prepare("UPDATE articles SET status='archived',updated_at=? WHERE id=?").bind(now(),articleId).run();return json({ok:true});}
  if(path==="/api/news"&&request.method==="GET"){
-  try{const items=await collectNews();return json(items.slice(0,100),200,{"cache-control":"public, max-age=300"});}
-  catch(error){
-   console.warn("Live news feeds unavailable; serving latest published archive",safeText((error as Error).message,240));
-   const saved=await env.DB.prepare("SELECT title,source_url AS url,COALESCE(published_at,created_at) AS publishedAt,category FROM articles WHERE status='published' ORDER BY COALESCE(published_at,created_at) DESC LIMIT 100").all<any>();
-   if(saved.results?.length)return json(saved.results,200,{"cache-control":"public, max-age=120"});
-   return json({error:"Google 뉴스와 대체 뉴스 제공처에 연결하지 못했고 저장된 발행 뉴스도 없습니다.",detail:safeText((error as Error).message,240)},502);
-  }
+  const category=safeText(url.searchParams.get("category"),40);
+  if(category&&!categories.includes(category))return json({error:"지원하지 않는 뉴스 분야입니다."},400);
+  try{const items=await collectNews(true,category);return json(items.slice(0,100));}
+  catch{return json({error:"Google 뉴스 피드를 가져오지 못했습니다. 새 뉴스 가져오기를 눌러 다시 시도해 주세요."},502);}
  }
  if(path==="/api/generate"&&request.method==="POST"){const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);const b:any=await request.json();const created=await createBriefing(env,safeText(b.category,40)||undefined,safeText(b.topic,300)||undefined,user.id);return json({ok:true,articles:created});}
  if(path==="/api/agent"&&request.method==="POST"){
