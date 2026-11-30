@@ -492,8 +492,10 @@ async function handle(request:Request,env:Env){
   return json({ok:true,correct,explanation:parsed.explanation});
  }
  if(path==="/api/articles"&&request.method==="GET"){
-  const category=url.searchParams.get("category");const status=url.searchParams.get("status")||"published";if(status!=="published"&&!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||30)));
-  const result=category?await env.DB.prepare("SELECT * FROM articles WHERE status=? AND category=? ORDER BY published_at DESC LIMIT ?").bind(status,category,limit).all():await env.DB.prepare("SELECT * FROM articles WHERE status=? ORDER BY published_at DESC LIMIT ?").bind(status,limit).all();
+  const category=url.searchParams.get("category"),status=url.searchParams.get("status")||"published";if(status!=="published"&&!await requireUser(request,env))return json({error:"로그인이 필요합니다."},401);
+  const limit=Math.min(100,Math.max(1,Math.floor(Number(url.searchParams.get("limit"))||30)));
+  const offset=Math.min(1000000,Math.max(0,Math.floor(Number(url.searchParams.get("offset"))||0)));
+  const result=category?await env.DB.prepare("SELECT * FROM articles WHERE status=? AND category=? ORDER BY published_at DESC,id DESC LIMIT ? OFFSET ?").bind(status,category,limit,offset).all():await env.DB.prepare("SELECT * FROM articles WHERE status=? ORDER BY published_at DESC,id DESC LIMIT ? OFFSET ?").bind(status,limit,offset).all();
   return json(result.results);
  }
  if(path==="/api/articles"&&request.method==="POST"){
@@ -517,7 +519,19 @@ async function handle(request:Request,env:Env){
  if(path==="/api/news"&&(request.method==="GET"||request.method==="POST")){
   const category=safeText(url.searchParams.get("category"),40);
   if(category&&!categories.includes(category))return json({error:"지원하지 않는 뉴스 분야입니다."},400);
-  try{if(request.method==="GET")return json(await readNewsArchive(env,category));return json(await refreshNewsArchive(env,category));}
+  try{
+   if(request.method==="GET"){
+    if(!url.searchParams.has("page"))return json(await readNewsArchive(env,category));
+    const page=Math.min(50000,Math.max(1,Math.floor(Number(url.searchParams.get("page"))||1))),size=20;
+    const where=" FROM news_sources WHERE url LIKE 'https://news.google.com/%'"+(category?" AND category=?":"");
+    const args=category?[category]:[];
+    const count=await env.DB.prepare("SELECT COUNT(*) AS total"+where).bind(...args).first<any>();
+    const total=Number(count?.total||0),pages=Math.max(1,Math.ceil(total/size)),current=Math.min(page,pages);
+    const rows=await env.DB.prepare("SELECT title,url,category,published_at AS publishedAt,fetched_at AS fetchedAt"+where+" ORDER BY published_at DESC,id DESC LIMIT ? OFFSET ?").bind(...args,size,(current-1)*size).all();
+    return json({rows:rows.results||[],total,page:current,pages,pageSize:size});
+   }
+   return json(await refreshNewsArchive(env,category));
+  }
   catch(error){console.warn("Google RSS request failed",safeText((error as Error).message,240));return json({error:"Google 뉴스 수집 실패: "+safeText((error as Error).message,240)},502);}
  }
  if(path==="/api/generate"&&request.method==="POST"){const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);const b:any=await request.json();const created=await createBriefing(env,safeText(b.category,40)||undefined,safeText(b.topic,300)||undefined,user.id);return json({ok:true,articles:created});}
