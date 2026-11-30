@@ -20,7 +20,8 @@
     return d;
   }
   function card(x,k){
-    return '<article class="life-card"><a href="/content/'+encodeURIComponent(x.id)+'"><div class="life-card-image '+k+'"><span>'+esc(names[k][0])+'</span></div><div class="life-card-body"><small>'+esc(names[k][1])+' · '+esc(x.content_date||"")+'</small><h3>'+esc(x.title||"오늘의 "+names[k][0])+'</h3><p>'+esc(x.summary||"오늘을 위한 "+names[k][0]+" 콘텐츠를 확인해 보세요.")+'</p><b>전문 읽기 ↗</b></div></a></article>';
+    const href=k==="fortune"?"/fortune/"+encodeURIComponent(x.id):"/content/"+encodeURIComponent(x.id);
+    return '<article class="life-card"><a href="'+href+'"><div class="life-card-image '+k+'"><span>'+esc(names[k][0])+'</span></div><div class="life-card-body"><small>'+esc(names[k][1])+' · '+esc(x.content_date||"")+'</small><h3>'+esc(x.title||"오늘의 "+names[k][0])+'</h3><p>'+esc(x.summary||"오늘을 위한 "+names[k][0]+" 콘텐츠를 확인해 보세요.")+'</p><b>전문 읽기 ↗</b></div></a></article>';
   }
   async function home(){
     const root=$("#lifeMagazine");if(!root)return;
