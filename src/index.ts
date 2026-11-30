@@ -400,6 +400,20 @@ async function handle(request:Request,env:Env){
    .bind(user.id,prefs,safeText(b.location,80)||"Seoul",safeText(b.zodiac_sign,40),safeText(b.chinese_zodiac_sign,40),safeText(b.mbti_type,8),stamp).run();
   return json({ok:true});
  }
+ if(path==="/api/public/daily"&&request.method==="GET"){
+  const type=safeText(url.searchParams.get("type"),30);
+  if(type&&!DAILY_TYPES.includes(type as DailyType))return json({error:"지원하지 않는 콘텐츠 유형입니다."},400);
+  const rows=type
+   ?await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE owner_key='admin-console' AND content_type=? ORDER BY content_date DESC,created_at DESC LIMIT 30").bind(type).all<any>()
+   :await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE owner_key='admin-console' ORDER BY content_date DESC,created_at DESC LIMIT 100").all<any>();
+  return json((rows.results||[]).map((x:any)=>({...x,content:JSON.parse(x.content_json)})));
+ }
+ if(path.startsWith("/api/public/daily/")&&request.method==="GET"){
+  const contentId=decodeURIComponent(path.slice("/api/public/daily/".length));
+  const row=await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE id=? AND owner_key='admin-console'").bind(contentId).first<any>();
+  if(!row)return json({error:"콘텐츠를 찾을 수 없습니다."},404);
+  return json({...row,content:JSON.parse(row.content_json)});
+ }
  if(path==="/api/daily"&&request.method==="GET"){
   const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);
   const type=safeText(url.searchParams.get("type"),30);
