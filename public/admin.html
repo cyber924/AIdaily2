@@ -19,6 +19,11 @@
  <div class="admin-toolbar"><div class="admin-filter-row"><select id="adminContentType"><option value="all">전체 콘텐츠</option><option value="daily">라이프 콘텐츠</option><option value="articles">뉴스 브리핑</option></select><input id="adminSearch" placeholder="제목 또는 분야 검색"></div><button id="adminCreate" class="primary">＋ 콘텐츠 직접 작성</button></div>
  <div id="adminContentList" class="admin-content-list"><div class="empty">콘텐츠를 불러오는 중입니다.</div></div>
 </section>
+<section class="admin-manage-zone admin-queue-zone">
+ <div class="admin-section-head"><div><div class="eyebrow">03 · PUBLISHING CONTROL</div><h2>예약 발행 대기열</h2><p>예약된 뉴스 브리핑을 등록하고 상태를 확인하거나 취소합니다.</p></div><button id="adminQueueRefresh" class="small">대기열 새로고침 ↻</button></div>
+ <form id="adminQueueForm" class="admin-toolbar"><div class="admin-filter-row"><input id="adminQueueTopic" placeholder="예약 주제 (예: 글로벌 AI 주요 뉴스)" required><select id="adminQueueCategory"><option>시사</option><option>경제</option><option>IT</option><option>산업</option><option>금융</option><option>라이프</option></select><input id="adminQueueAt" type="datetime-local" required></div><button class="primary" type="submit">예약 등록</button></form>
+ <div id="adminQueueList" class="admin-content-list"><div class="empty">예약 대기열을 불러오는 중입니다.</div></div>
+</section>
 <section class="admin-footnote"><b>운영 모드 안내</b><span>현재 요청에 따라 관리자 인증 없이 페이지 이동만 적용된 임시 운영 모드입니다. 외부에 공개하면 누구나 콘텐츠를 수정·삭제할 수 있으므로, 실제 공개 운영 전 관리자 인증을 반드시 추가해야 합니다.</span></section>
 </main>
 <div id="toast" class="toast"></div><script>function $(selector){return document.querySelector(selector)}function escapeHtml(value){const el=document.createElement("span");el.textContent=String(value??"");return el.innerHTML}async function api(path,options={}){const response=await fetch(path,{credentials:"same-origin",headers:{"content-type":"application/json",...(options.headers||{})},...options});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"요청을 처리하지 못했습니다.");return data}function toast(message){const node=$("#toast");if(node){node.textContent=message;node.classList.add("show");setTimeout(()=>node.classList.remove("show"),2600)}}</script><script src="/admin.js" defer></script></body></html>
