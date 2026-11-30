@@ -82,9 +82,11 @@ async function collectNews(){
     const parsed=rows.map((row:any)=>{
      const raw=String(row.seendate||"");
      const match=raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/);
-     const publishedAt=match?new Date(match[1]+"-"+match[2]+"-"+match[3]+"T"+match[4]+":"+match[5]+":"+match[6]+"Z"):new Date(raw);
-     return {title:safeText(row.title,500),url:safeText(row.url,2000),publishedAt:publishedAt.toISOString(),category};
-    }).filter((row:any)=>row.title&&/^https?:\/\//i.test(row.url)&&!isNaN(new Date(row.publishedAt).getTime()));
+     const date=match?new Date(match[1]+"-"+match[2]+"-"+match[3]+"T"+match[4]+":"+match[5]+":"+match[6]+"Z"):new Date(raw);
+     const title=safeText(row.title,500),url=safeText(row.url,2000);
+     if(!title||!/^https?:\/\//i.test(url)||!Number.isFinite(date.getTime()))return null;
+     return {title,url,publishedAt:date.toISOString(),category};
+    }).filter((row:any)=>row!==null);
     if(parsed.length)return parsed;
    }
   }catch(error){console.warn("GDELT news fallback",category,safeText((error as Error).message,100));}
@@ -403,14 +405,16 @@ async function handle(request:Request,env:Env){
  if(path==="/api/public/daily"&&request.method==="GET"){
   const type=safeText(url.searchParams.get("type"),30);
   if(type&&!DAILY_TYPES.includes(type as DailyType))return json({error:"지원하지 않는 콘텐츠 유형입니다."},400);
+  // Publicly show only content authored through the admin console or by a registered administrator.
+  // Personal member libraries remain private.
   const rows=type
-   ?await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE owner_key='admin-console' AND content_type=? ORDER BY content_date DESC,created_at DESC LIMIT 30").bind(type).all<any>()
-   :await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE owner_key='admin-console' ORDER BY content_date DESC,created_at DESC LIMIT 100").all<any>();
+   ?await env.DB.prepare("SELECT d.id,d.content_type,d.title,d.summary,d.content_json,d.content_date,d.created_at FROM daily_contents d WHERE (d.owner_key='admin-console' OR d.owner_key IN (SELECT user_id FROM admin_users)) AND d.content_type=? ORDER BY d.content_date DESC,d.created_at DESC LIMIT 30").bind(type).all<any>()
+   :await env.DB.prepare("SELECT d.id,d.content_type,d.title,d.summary,d.content_json,d.content_date,d.created_at FROM daily_contents d WHERE d.owner_key='admin-console' OR d.owner_key IN (SELECT user_id FROM admin_users) ORDER BY d.content_date DESC,d.created_at DESC LIMIT 100").all<any>();
   return json((rows.results||[]).map((x:any)=>({...x,content:JSON.parse(x.content_json)})));
  }
  if(path.startsWith("/api/public/daily/")&&request.method==="GET"){
   const contentId=decodeURIComponent(path.slice("/api/public/daily/".length));
-  const row=await env.DB.prepare("SELECT id,content_type,title,summary,content_json,content_date,created_at FROM daily_contents WHERE id=? AND owner_key='admin-console'").bind(contentId).first<any>();
+  const row=await env.DB.prepare("SELECT d.id,d.content_type,d.title,d.summary,d.content_json,d.content_date,d.created_at FROM daily_contents d WHERE d.id=? AND (d.owner_key='admin-console' OR d.owner_key IN (SELECT user_id FROM admin_users))").bind(contentId).first<any>();
   if(!row)return json({error:"콘텐츠를 찾을 수 없습니다."},404);
   return json({...row,content:JSON.parse(row.content_json)});
  }
