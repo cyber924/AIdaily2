@@ -146,11 +146,8 @@ async function unsplash(env:Env,category:string,title:string){
 }
 async function createBriefing(env:Env,category?:string,topic?:string,ownerUserId?:string){
  const key="global-news-generation",stampLock=now();const locked=await env.DB.prepare("INSERT INTO daily_generation_locks(lock_key,created_at) VALUES(?,?) ON CONFLICT(lock_key) DO UPDATE SET created_at=excluded.created_at WHERE created_at<?").bind(key,stampLock,new Date(Date.now()-600000).toISOString()).run();if(!locked.meta.changes)throw new Error("이미 뉴스 생성 중입니다. 중복 AI 호출을 차단했습니다.");try{
- const candidates=await readNewsArchive(env,category||"");const chosen=candidates;
- if(!chosen.length)throw new Error("저장된 원본 뉴스가 없습니다. 분야별 뉴스에서 새 뉴스 가져오기를 먼저 실행해 주세요.");
- const saved=await env.DB.prepare("SELECT source_url FROM articles WHERE source_url != ''").all<any>();
- const known=new Set((saved.results||[]).map((x:any)=>x.source_url));
- const fresh=chosen.filter(x=>!known.has(x.url)).slice(0,category?1:5);
+ const rows=await (category?env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND n.category=? AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT 1").bind(category):env.DB.prepare("SELECT n.title,n.url,n.category,n.published_at AS publishedAt FROM news_sources n WHERE n.url LIKE 'https://news.google.com/%' AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.source_url=n.url) ORDER BY n.published_at DESC LIMIT 5")).all<any>();
+ const fresh=rows.results||[];
  if(!fresh.length)return [];
  const prompt="당신은 한국어 전문 뉴스 브리핑 편집장이다. 아래 Google News 기사 제목과 URL을 바탕으로 사실을 과장하지 않는 전문 브리핑을 작성한다. 원문을 직접 확인하지 못한 세부 사실·수치·인용을 창작하지 말고, 제목에서 확인 가능한 내용과 일반적 맥락을 구분한다. 각 항목은 매력적인 한국어 제목, 2~3문장 요약, 배경·영향·독자가 주목할 점을 포함한 본문으로 구성한다. 본문은 한국어 500~800자. 반드시 JSON 배열만 반환하고 각 객체는 {title,summary,content} 형식을 지킨다. 요청 주제: "+(topic||"오늘의 주요 이슈")+". 기사 데이터: "+JSON.stringify(fresh);
  const raw=await gemini(env,prompt);const clean=raw.replace(/^\s*```(?:json)?/i,"").replace(/```\s*$/,"").trim();
@@ -511,7 +508,7 @@ async function handle(request:Request,env:Env){
    await env.DB.prepare("INSERT INTO publish_queue(id,topic,category,scheduled_at,status,created_at,updated_at,owner_user_id) VALUES(?,?,?,?,?,?,?,?)").bind(qid,command,categories.find(c=>command.includes(c))||"시사",dt.toISOString(),"queued",stamp,stamp,(await requireUser(request,env)).id).run();
    return json({ok:true,message:"예약 대기열에 등록했습니다.",id:qid});
   }
-  if(/뉴스|브리핑|발행|작성|만들어|생성/.test(command)){const cat=categories.find(c=>command.includes(c));const result=await createBriefing(env,cat,undefined,(await requireUser(request,env)).id);return json({ok:true,message:result.length+"건의 브리핑을 생성하고 발행했습니다.",articles:result});}
+  if(/뉴스|브리핑/.test(command)&&/발행|작성|만들|생성/.test(command)&&! /조회|보여|알려|목록|확인|몇 건/.test(command)){const cat=categories.find(c=>command.includes(c));const result=await createBriefing(env,cat,undefined,(await requireUser(request,env)).id);return json({ok:true,message:result.length+"건의 브리핑을 생성하고 발행했습니다.",articles:result});}
 
   return json({ok:true,message:"명령을 이해했습니다. '오늘 IT 뉴스 브리핑 발행해줘' 또는 '2026-11-28 09:00 시사 뉴스 예약해줘'처럼 요청해 주세요."});
  }
