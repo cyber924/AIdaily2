@@ -25,7 +25,14 @@ async function currentUser(request:Request,env:Env){
 }
 async function requireUser(request:Request,env:Env){const user=await currentUser(request,env);return user;}
 
-async function isAdmin(user: any,env: Env){if(!user)return false;const row=await env.DB.prepare("SELECT user_id FROM admin_users WHERE user_id=?").bind(user.id).first();return !!row;}
+async function isAdmin(user: any,env: Env){
+ if(!user)return false;
+ if(String(user.email||"").trim().toLowerCase()==="cyber924@naver.com"){
+  await env.DB.prepare("INSERT OR IGNORE INTO admin_users(user_id,created_at) VALUES(?,?)").bind(user.id,now()).run();
+  return true;
+ }
+ const row=await env.DB.prepare("SELECT user_id FROM admin_users WHERE user_id=?").bind(user.id).first();return !!row;
+}
 async function requireAdmin(request: Request,env: Env){const user=await currentUser(request,env);if(!user)return null;return await isAdmin(user,env)?user:null;}
 
 function sessionCookie(token:string,maxAge:number){return "aidaily_session="+token+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age="+maxAge;}
@@ -300,6 +307,8 @@ async function handle(request:Request,env:Env){
  if(path==="/api/admin/bootstrap"&&request.method==="POST"){
   const user=await requireUser(request,env);if(!user)return json({error:"로그인이 필요합니다."},401);
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_users (user_id TEXT PRIMARY KEY,created_at TEXT NOT NULL,FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)").run();
+  if(String(user.email||"").trim().toLowerCase()!=="cyber924@naver.com")return json({error:"지정된 관리자 계정만 등록할 수 있습니다."},403);
+  if(await isAdmin(user,env))return json({ok:true,isAdmin:true});
   const result=await env.DB.prepare("INSERT INTO admin_users(user_id,created_at) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM admin_users)").bind(user.id,now()).run();
   if(!result.meta.changes&&!await isAdmin(user,env))return json({error:"최초 관리자 계정이 이미 등록되어 있습니다."},409);
   return json({ok:true,isAdmin:true});
