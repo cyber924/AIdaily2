@@ -6,7 +6,7 @@ export interface Env {
   UNSPLASH_ACCESS_KEY?: string;
   APP_TIMEZONE?: string;
 }
-const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const json=(data:unknown,status=200,extraHeaders:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...extraHeaders}});
 const now=()=>new Date().toISOString();
 const id=()=>crypto.randomUUID();
 const b64url=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
